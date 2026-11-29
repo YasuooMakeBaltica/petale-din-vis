@@ -7,6 +7,27 @@
 
   var gallery = document.querySelector('.xmas-gallery');
 
+  // ---- Quality: start lighter on modest hardware, and step down further if
+  // frames keep running long. It never steps back up, so it cannot flicker. ----
+
+  var nav = window.navigator;
+  var modest = (nav.deviceMemory && nav.deviceMemory <= 4) ||
+    (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4) ||
+    (nav.connection && nav.connection.saveData);
+  // Most of the cost is pushing a full-screen canvas through the browser every
+  // frame, whatever is drawn on it, so the lower levels mainly draw fewer
+  // frames at a lower resolution (the browser scales the canvas up; soft
+  // snow hides it).
+  var TIERS = [
+    { dpr: 0.5, flakes: 35, drifts: false, glints: false, cursor: false, minFrame: 32 },  // minimal
+    { dpr: 0.75, flakes: 60, drifts: true, glints: false, cursor: true, minFrame: 32 },   // reduced
+    { dpr: 1.5, flakes: 140, drifts: true, glints: true, cursor: true, minFrame: 0 }      // full
+  ];
+  var tier = modest ? 1 : 2;
+  var quality = TIERS[tier];
+  // Lets the stylesheet drop its costlier effects (headline shimmer, hover glow).
+  document.documentElement.classList.toggle('xmas-lite', tier < 2);
+
   // ---- Tiles drift in as they scroll into view ----
 
   if (gallery && 'IntersectionObserver' in window) {
@@ -21,6 +42,7 @@
         tile.addEventListener('animationend', function () {
           tile.classList.add('is-settled');
           tile.style.animationDelay = '';
+          measureSoon();
         }, { once: true });
         observer.unobserve(tile);
       });
@@ -59,6 +81,7 @@
     colors.shade = cssVar('--snow-shade', colors.pile);
     colors.edge = cssVar('--snow-edge', colors.snow);
     drawSprites();
+    surfaces.forEach(function (s) { s.grad = null; });
   }
 
   // Pre-render every flake shape once, so each frame only stamps images.
@@ -156,22 +179,50 @@
     // Phone browsers resize the viewport whenever the address bar slides in or
     // out during a scroll. Reallocating the canvas then would wipe the snow, so
     // keep the buffer at the tallest height seen and only rebuild on a real
-    // width change (rotation, window resize).
+    // width change (rotation, window resize, a quality step).
     var newH = widthChanged ? h : Math.max(bufH, h);
     if (widthChanged || newH !== bufH) {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, quality.dpr);
       bufW = w;
       bufH = newH;
       canvas.width = Math.round(bufW * dpr);
       canvas.height = Math.round(bufH * dpr);
       canvas.style.width = bufW + 'px';
       canvas.style.height = bufH + 'px';
+      surfaces.forEach(function (s) { s.grad = null; });
     }
     if (widthChanged) {
-      // Scale the count with screen area so phones are not overloaded.
-      var target = Math.round(Math.min(140, Math.max(40, (w * h) / 8500)));
+      // Scale the count with screen area, up to what this quality level allows.
+      var target = Math.round(Math.min(quality.flakes, Math.max(30, (w * h) / 8500)));
       while (flakes.length < target) flakes.push(makeFlake(true));
       flakes.length = target;
+    }
+    measureSoon();
+  }
+
+  function stepDown() {
+    tier--;
+    quality = TIERS[tier];
+    document.documentElement.classList.toggle('xmas-lite', tier < 2);
+    if (!quality.glints) glints.length = 0;
+    bufW = 0;   // forces resize() to rebuild the canvas at the new resolution and count
+    resize();
+  }
+
+  // Watch real frame intervals once the page has settled; a median over ~40ms
+  // means visibly choppy motion, so drop a level.
+  var samples = [];
+  var watchFrom = performance.now() + 3000;
+  function monitor(t, interval) {
+    if (tier === 0 || t < watchFrom || interval > 250) return;
+    samples.push(interval);
+    if (samples.length < 90) return;
+    samples.sort(function (a, b) { return a - b; });
+    var median = samples[45];
+    samples.length = 0;
+    if (median > 25) {
+      stepDown();
+      watchFrom = t + 2000;
     }
   }
 
@@ -214,7 +265,48 @@
     var footer = document.querySelector('footer');
     els.forEach(function (el) { surfaces.push({ el: el, max: 18, ground: false, cols: null }); });
     if (footer) surfaces.push({ el: footer, max: 26, ground: true, cols: null });
+    surfaces.forEach(function (s) { s.rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0 }; });
   })();
+
+  // Surface positions are kept in page coordinates and re-measured only when
+  // the layout can have changed, rather than read back from the page every
+  // frame. A hovered photo is the exception (see liveRect), since it lifts.
+  var measureDue = true;
+  function measureSoon() { measureDue = true; }
+  function measure() {
+    var sx = window.pageXOffset || 0, sy = window.pageYOffset || 0;
+    for (var i = 0; i < surfaces.length; i++) {
+      var s = surfaces[i], r = s.el.getBoundingClientRect();
+      s.docLeft = r.left + sx;
+      s.docTop = r.top + sy;
+      s.width = r.width;
+      s.height = r.height;
+    }
+    measureDue = false;
+  }
+  window.addEventListener('load', measureSoon);
+  setInterval(measureSoon, 2000);   // catches anything else that moves the layout
+
+  if (gallery) {
+    surfaces.forEach(function (s) {
+      if (s.ground) return;
+      s.el.addEventListener('mouseenter', function () { s.live = true; });
+      // Keep following until the hover transition back has finished.
+      s.el.addEventListener('mouseleave', function () { s.live = false; s.liveUntil = performance.now() + 600; });
+    });
+  }
+
+  function placeRect(s, t, sx, sy) {
+    var r = s.rect;
+    if (s.live || (s.liveUntil && t < s.liveUntil)) {
+      var b = s.el.getBoundingClientRect();
+      r.left = b.left; r.top = b.top; r.width = b.width;
+    } else {
+      r.left = s.docLeft - sx; r.top = s.docTop - sy; r.width = s.width;
+    }
+    r.right = r.left + r.width;
+    r.bottom = r.top + s.height;
+  }
 
   function surfaceReady(s) {
     if (s.ground || !gallery || !gallery.classList.contains('reveal-ready')) return true;
@@ -264,27 +356,33 @@
     }
   }
 
+  // Drawn in the surface's own coordinates, so its shading gradient can be
+  // built once and reused every frame.
   function drawDrift(s, r) {
     var c = s.cols, n = c.length, step = r.width / (n - 1);
+    ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);
+    if (!s.grad) {
+      // Bright at the crest, a cooler shade at the base, so the drift has some body.
+      s.grad = ctx.createLinearGradient(0, -s.max, 0, 0);
+      s.grad.addColorStop(0, colors.pile);
+      s.grad.addColorStop(1, colors.shade);
+    }
     ctx.beginPath();
-    ctx.moveTo(r.left, r.top + 2);
-    for (var i = 0; i < n; i++) ctx.lineTo(r.left + i * step, r.top - c[i] * s.taper[i]);
-    ctx.lineTo(r.right, r.top + 2);
+    ctx.moveTo(0, 2);
+    for (var i = 0; i < n; i++) ctx.lineTo(i * step, -c[i] * s.taper[i]);
+    ctx.lineTo(r.width, 2);
     ctx.closePath();
     ctx.globalAlpha = 1;
-    // Bright at the crest, a cooler shade at the base, so the drift has some body.
-    var shading = ctx.createLinearGradient(0, r.top - s.max, 0, r.top);
-    shading.addColorStop(0, colors.pile);
-    shading.addColorStop(1, colors.shade);
-    ctx.fillStyle = shading;
+    ctx.fillStyle = s.grad;
     ctx.fill();
     // A thin outline keeps white drifts readable on the cream light theme.
     ctx.beginPath();
-    for (var k = 0; k < n; k++) ctx[k ? 'lineTo' : 'moveTo'](r.left + k * step, r.top - c[k] * s.taper[k]);
+    for (var k = 0; k < n; k++) ctx[k ? 'lineTo' : 'moveTo'](k * step, -c[k] * s.taper[k]);
     ctx.globalAlpha = 0.75;
     ctx.strokeStyle = colors.edge;
     ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function drawGlint(x, y, size, a) {
@@ -301,12 +399,20 @@
 
   // ---- Frame ----
 
-  var last = 0;
+  var last = 0, lastTick = 0;
   var lastScroll = window.pageYOffset || 0;
+  var visible = [];
   function frame(t) {
+    window.requestAnimationFrame(frame);
+    if (lastTick) monitor(t, t - lastTick);
+    lastTick = t;
+    // The lower levels draw every other frame or so (~30fps).
+    if (quality.minFrame && last && t - last < quality.minFrame) return;
+
     // Normalise to 60fps steps; cap the jump after the tab was in the background.
     var dt = last ? Math.min((t - last) / 16.67, 3) : 1;
     last = t;
+    var sx = window.pageXOffset || 0;
     var scroll = window.pageYOffset || 0;
     var dy = scroll - lastScroll;
     lastScroll = scroll;
@@ -316,25 +422,26 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, bufW, bufH);
 
-    // Where every visible surface is this frame. Reading the live rectangle
-    // means drifts follow photos as they scroll, lift on hover and drift in.
-    var visible = [];
-    for (var si = 0; si < surfaces.length; si++) {
-      var s = surfaces[si];
-      if (!surfaceReady(s)) continue;
-      var rect = s.el.getBoundingClientRect();
-      if (rect.bottom < -20 || rect.top - s.max - 10 > h || rect.width < 1) continue;
-      if (!s.cols) seed(s, rect.width);
-      s.rect = rect;
-      s.landed = 0;
-      visible.push(s);
+    visible.length = 0;
+    if (quality.drifts) {
+      if (measureDue) measure();
+      for (var si = 0; si < surfaces.length; si++) {
+        var s = surfaces[si];
+        if (!surfaceReady(s)) continue;
+        placeRect(s, t, sx, scroll);
+        var rect = s.rect;
+        if (rect.bottom < -20 || rect.top - s.max - 10 > h || rect.width < 1) continue;
+        if (!s.cols) seed(s, rect.width);
+        s.landed = 0;
+        visible.push(s);
+      }
     }
 
     for (var i = 0; i < flakes.length; i++) {
       var f = flakes[i];
       var prevY = f.y;
 
-      if (pointer.active) {
+      if (quality.cursor && pointer.active) {
         var dx = f.x - pointer.x, dyp = f.y - pointer.y;
         var d2 = dx * dx + dyp * dyp, R = 130;
         if (d2 < R * R && d2 > 0.01) {
@@ -367,7 +474,7 @@
           if (prevY - (surfaceY + dy) < 0 && f.y - surfaceY >= 0) {
             deposit(sv, col, f.crystal ? 1.4 : 0.4 + f.r * 0.1);
             sv.landed++;
-            if (Math.random() < 0.35) glints.push({ s: sv, col: col, life: 0, size: 2 + Math.random() * 2.5 });
+            if (quality.glints && Math.random() < 0.35) glints.push({ s: sv, col: col, life: 0, size: 2 + Math.random() * 2.5 });
             flakes[i] = f = makeFlake(false);
             break;
           }
@@ -392,18 +499,18 @@
 
     // Drifts first, so falling snow passes in front of them.
     for (var di = 0; di < visible.length; di++) {
-      settle(visible[di], dt);
-      drawDrift(visible[di], visible[di].rect);
+      var sd = visible[di];
+      settle(sd, dt);
+      drawDrift(sd, sd.rect);
       // The odd sparkle on the snow.
-      if (Math.random() < 0.006 * dt) {
-        var sd = visible[di];
+      if (quality.glints && Math.random() < 0.006 * dt) {
         glints.push({ s: sd, col: (Math.random() * sd.cols.length) | 0, life: 0, size: 1.5 + Math.random() * 2.5 });
       }
     }
     for (var gi = glints.length - 1; gi >= 0; gi--) {
       var g = glints[gi];
       g.life += 0.025 * dt;
-      if (g.life >= 1 || !g.s.rect || visible.indexOf(g.s) < 0) { glints.splice(gi, 1); continue; }
+      if (g.life >= 1 || visible.indexOf(g.s) < 0) { glints.splice(gi, 1); continue; }
       var gr = g.s.rect, gn = g.s.cols.length;
       drawGlint(gr.left + g.col * gr.width / (gn - 1), gr.top - g.s.cols[g.col] * g.s.taper[g.col] - 1,
         g.size, Math.sin(Math.PI * g.life));
@@ -428,7 +535,6 @@
     ctx.globalAlpha = 1;
     pointer.vx *= 0.8;
     pointer.vy *= 0.8;
-    window.requestAnimationFrame(frame);
   }
 
   readColors();

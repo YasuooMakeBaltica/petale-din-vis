@@ -146,18 +146,21 @@ footer p { margin: 0; }
 .xmas-gallery.reveal-ready .photo:not(.is-in) { opacity: 0; }
 .xmas-gallery .photo.is-in { animation: xmasTileIn 1s cubic-bezier(.2,.8,.2,1) backwards; }
 @keyframes xmasTileIn {
-  from { opacity: 0; transform: translateY(48px) scale(.9) rotate(-2deg); filter: blur(8px); }
-  60% { filter: blur(0); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateY(48px) scale(.9) rotate(-2deg); }
+  to { opacity: 1; transform: none; }
 }
 .xmas-hero .catalog-intro > * { animation: xmasHeroIn 1.1s cubic-bezier(.2,.8,.2,1) backwards; }
 .xmas-hero .catalog-intro > :nth-child(2) { animation-delay: .15s; }
 .xmas-hero .catalog-intro > :nth-child(3) { animation-delay: .3s; }
-@keyframes xmasHeroIn { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
+@keyframes xmasHeroIn { from { opacity: 0; transform: translateY(26px); } }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .xmas-hero h1 em { background: linear-gradient(100deg, var(--xmas-berry) 0%, var(--xmas-berry) 40%, var(--xmas-gold) 50%, var(--xmas-berry) 60%, var(--xmas-berry) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .12em; animation: xmasShimmer 6s ease-in-out infinite; }
 }
 @keyframes xmasShimmer { 0% { background-position: 100% 0; } 55%, 100% { background-position: 0 0; } }
+/* Set by craciun.js on modest or struggling devices: keep the headline's gold
+   gradient but stop repainting it, and drop the soft glow behind hovered photos. */
+.xmas-lite .xmas-hero h1 em { animation: none; background-position: 50% 0; }
+.xmas-lite .xmas-gallery .photo:hover { box-shadow: 0 14px 28px -12px rgba(0,0,0,.4); }
 @media (prefers-reduced-motion: reduce) {
   .xmas-hero .catalog-intro > *, .xmas-gallery .photo.is-in, .xmas-hero h1 em { animation: none; }
   .xmas-gallery .photo { transition: none; }
