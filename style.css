@@ -128,7 +128,7 @@ footer p { margin: 0; }
 .xmas-hero::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--xmas-pine), var(--xmas-berry), var(--xmas-gold), var(--xmas-berry), var(--xmas-pine)); }
 .xmas-eyebrow { color: var(--xmas-pine); }
 .xmas-hero h1 em { color: var(--xmas-berry); }
-.xmas-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; max-width: 1240px; margin: 0 auto; padding: 100px 7vw; }
+.xmas-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(40px, 3.6vw, 72px); padding: 110px max(6vw, calc((100% - 1560px) / 2)); }
 .xmas-gallery .photo { aspect-ratio: 1 / 1; height: auto; }
 @media (max-width: 1024px) { .xmas-gallery { grid-template-columns: repeat(3, 1fr); gap: 24px; } }
 
