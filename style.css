@@ -19,6 +19,7 @@
   --xmas-berry: #9e3b32;
   --xmas-gold: #b8912f;
   --xmas-hero-bg: linear-gradient(180deg, #edf1ea 0%, var(--bg-alt) 100%);
+  --snow: #9fb6cc;
 }
 
 :root[data-theme="dark"] {
@@ -42,6 +43,7 @@
   --xmas-berry: #de8277;
   --xmas-gold: #d4b355;
   --xmas-hero-bg: linear-gradient(180deg, #202b24 0%, var(--bg-alt) 100%);
+  --snow: #ffffff;
 }
 
 * { box-sizing: border-box; }
@@ -126,9 +128,12 @@ footer p { margin: 0; }
 .xmas-hero::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--xmas-pine), var(--xmas-berry), var(--xmas-gold), var(--xmas-berry), var(--xmas-pine)); }
 .xmas-eyebrow { color: var(--xmas-pine); }
 .xmas-hero h1 em { color: var(--xmas-berry); }
-.xmas-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; max-width: 1200px; margin: 0 auto; padding: 90px 7vw; }
+.xmas-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; max-width: 1240px; margin: 0 auto; padding: 100px 7vw; }
 .xmas-gallery .photo { aspect-ratio: 1 / 1; height: auto; }
-@media (max-width: 1024px) { .xmas-gallery { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1024px) { .xmas-gallery { grid-template-columns: repeat(3, 1fr); gap: 24px; } }
+
+.snow-canvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.page-xmas .xmas-hero > *, .page-xmas main, .page-xmas footer > * { position: relative; z-index: 2; }
 @media (max-width: 720px) { .xmas-gallery { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 50px 6vw; } }
 
 .menu-toggle { position: fixed; top: max(22px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); width: 48px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--surface); border: 1px solid var(--surface-border); border-radius: 50%; cursor: pointer; z-index: 1002; padding: 0; box-shadow: 0 6px 18px rgba(0,0,0,.14); transition: box-shadow .2s ease, transform .2s ease, background-color .25s ease, border-color .25s ease; }

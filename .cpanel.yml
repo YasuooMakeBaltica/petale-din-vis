@@ -9,5 +9,6 @@ deployment:
     - /bin/cp -R confidentialitate.html "$DEPLOYPATH"
     - /bin/cp -R style.css "$DEPLOYPATH"
     - /bin/cp -R script.js "$DEPLOYPATH"
+    - /bin/cp -R snow.js "$DEPLOYPATH"
     - /bin/cp -R send-email.php "$DEPLOYPATH"
     - /bin/cp -R images "$DEPLOYPATH"
