@@ -11,6 +11,7 @@
   if (!ctx) return;
 
   var w = 0, h = 0, dpr = 1, color = '#ffffff';
+  var bufW = 0, bufH = 0;
   var flakes = [];
   var crystal = document.createElement('canvas');
   var CRYSTAL_SIZE = 64;
@@ -50,6 +51,9 @@
       y: anywhere ? Math.random() * h : -r * 2,
       r: r,
       crystal: isCrystal,
+      // How far the flake moves with the page when scrolling: small distant
+      // dots lag behind, large near ones keep up, which reads as depth.
+      depth: isCrystal ? 0.55 + Math.random() * 0.25 : 0.2 + (r / 3.4) * 0.35,
       vy: 0.35 + Math.random() * 0.45 + (isCrystal ? 0.1 : r * 0.12),
       sway: Math.random() * Math.PI * 2,
       swaySpeed: 0.006 + Math.random() * 0.012,
@@ -61,38 +65,65 @@
   }
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var widthChanged = window.innerWidth !== bufW;
     w = window.innerWidth;
     h = window.innerHeight;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Scale the count with screen area so phones are not overloaded.
-    var target = Math.round(Math.min(130, Math.max(35, (w * h) / 9000)));
-    while (flakes.length < target) flakes.push(makeFlake(true));
-    flakes.length = target;
+    // Phone browsers resize the viewport whenever the address bar slides in or
+    // out during a scroll. Reallocating the canvas then would wipe the snow, so
+    // keep the buffer at the tallest height seen and only rebuild on a real
+    // width change (rotation, window resize).
+    var newH = widthChanged ? h : Math.max(bufH, h);
+    if (widthChanged || newH !== bufH) {
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      bufW = w;
+      bufH = newH;
+      canvas.width = Math.round(bufW * dpr);
+      canvas.height = Math.round(bufH * dpr);
+      canvas.style.width = bufW + 'px';
+      canvas.style.height = bufH + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    if (widthChanged) {
+      // Scale the count with screen area so phones are not overloaded.
+      var target = Math.round(Math.min(130, Math.max(35, (w * h) / 9000)));
+      while (flakes.length < target) flakes.push(makeFlake(true));
+      flakes.length = target;
+    }
   }
 
   var last = 0;
+  var lastScroll = window.pageYOffset || 0;
   function frame(t) {
     // Normalise to 60fps steps; cap the jump after the tab was in the background.
     var dt = last ? Math.min((t - last) / 16.67, 3) : 1;
     last = t;
-    ctx.clearRect(0, 0, w, h);
+    var scroll = window.pageYOffset || 0;
+    var dy = scroll - lastScroll;
+    lastScroll = scroll;
+
+    ctx.clearRect(0, 0, bufW, bufH);
     ctx.fillStyle = color;
     for (var i = 0; i < flakes.length; i++) {
       var f = flakes[i];
       f.sway += f.swaySpeed * dt;
-      f.y += f.vy * dt;
+      f.y += f.vy * dt - dy * f.depth;
       f.x += Math.sin(f.sway) * f.drift * 0.5 * dt;
       f.angle += f.spin * dt;
-      if (f.y > h + f.r * 2) {
-        flakes[i] = f = makeFlake(false);
+
+      var margin = f.r * 2;
+      if (f.y < -margin) {
+        // Carried off the top by scrolling down: come back in from the bottom.
+        f.y = h + margin - ((-margin - f.y) % (h + margin * 2));
+      } else if (f.y > h + margin) {
+        if (dy < 0) {
+          // Carried off the bottom by scrolling up: come back in from the top.
+          f.y = -margin + ((f.y - h - margin) % (h + margin * 2));
+        } else {
+          flakes[i] = f = makeFlake(false);
+        }
       }
-      if (f.x < -f.r * 2) f.x = w + f.r;
-      else if (f.x > w + f.r * 2) f.x = -f.r;
+      if (f.x < -margin) f.x = w + f.r;
+      else if (f.x > w + margin) f.x = -f.r;
 
       ctx.globalAlpha = f.alpha;
       if (f.crystal) {
